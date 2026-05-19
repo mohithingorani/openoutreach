@@ -67,6 +67,26 @@ def strategy_for(campaign, qualifiers):
     )
 
 
+CONNECTION_NOTE_TEMPLATE = (
+    "Hi {first_name}! I'm a full-stack dev (Next.js, Node, AWS) building scalable systems, "
+    "Would love to connect if there are relevant opportunities at {company_name}. "
+    "GitHub: https://github.com/mohithingorani"
+)
+
+
+def _build_connection_note(profile: Dict[str, Any]) -> str:
+    """Build personalized connection note from template."""
+    first_name = profile.get("first_name", "there")
+    company_name = "your company"
+    if profile.get("positions"):
+        for pos in profile["positions"]:
+            if pos.get("company_name"):
+                company_name = pos["company_name"]
+                break
+
+    return CONNECTION_NOTE_TEMPLATE.format(first_name=first_name, company_name=company_name)
+
+
 def handle_connect(task, session, qualifiers):
     from linkedin.actions.connect import send_connection_request
     from linkedin.actions.status import get_connection_status
@@ -99,7 +119,7 @@ def handle_connect(task, session, qualifiers):
     if strategy.pre_connect:
         strategy.pre_connect(session, public_id)
 
-    from crm.models import Deal
+    from crm.models import Deal, Lead
 
     deal = Deal.objects.filter(
         lead__public_identifier=public_id,
@@ -109,6 +129,13 @@ def handle_connect(task, session, qualifiers):
     stats = strategy.qualifier.explain(candidate, session) if strategy.qualifier else ""
     logger.info("[%s] %s", campaign, colored("\u25b6 connect", "cyan", attrs=["bold"]))
     logger.info("[%s] %s (%s) — %s", campaign, public_id, stats, reason or "")
+
+    # Build personalized connection note - fetch live profile for name data
+    if deal and deal.lead:
+        live_profile = deal.lead.get_profile(session)
+        note = _build_connection_note(live_profile)
+    else:
+        note = _build_connection_note(profile)
 
     try:
         status = get_connection_status(session, profile)
@@ -121,7 +148,7 @@ def handle_connect(task, session, qualifiers):
             return
 
         # get_connection_status already navigated to the profile page
-        new_state = send_connection_request(session=session, profile=profile)
+        new_state = send_connection_request(session=session, profile=profile, note=note)
 
         if new_state == ProfileState.QUALIFIED:
             # No Connect button found — track attempt, disqualify after MAX_CONNECT_ATTEMPTS

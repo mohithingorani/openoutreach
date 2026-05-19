@@ -1,14 +1,18 @@
 # linkedin/browser/session.py
 from __future__ import annotations
 
+import asyncio
 import logging
 import random
 import time
+from concurrent.futures import ThreadPoolExecutor
 from functools import cached_property
 
 from linkedin.conf import MIN_DELAY, MAX_DELAY
 
 logger = logging.getLogger(__name__)
+
+_browser_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="browser")
 
 # The main LinkedIn auth cookie
 _AUTH_COOKIE_NAME = "li_at"
@@ -40,15 +44,29 @@ class AccountSession:
         from linkedin.models import Campaign
         return list(Campaign.objects.filter(users=self.django_user))
 
-    def ensure_browser(self):
-        """Launch or recover browser + login if needed. Call before using .page"""
+    def _ensure_browser_sync(self):
+        """Sync implementation of browser launch - runs in thread to avoid asyncio conflict."""
         from linkedin.browser.login import start_browser_session
 
         if not self.page or self.page.is_closed():
             logger.debug("Launching/recovering browser for %s", self)
             start_browser_session(session=self)
         else:
-            self._maybe_refresh_cookies()
+            self._maybe_refresh_cookies_sync()
+
+    def ensure_browser(self):
+        """Launch or recover browser + login if needed. Call before using .page"""
+        try:
+            asyncio.get_running_loop()
+            in_async = True
+        except RuntimeError:
+            in_async = False
+
+        if in_async:
+            future = _browser_executor.submit(self._ensure_browser_sync)
+            return future.result()
+        else:
+            self._ensure_browser_sync()
 
     @cached_property
     def self_profile(self) -> dict:
@@ -67,20 +85,30 @@ class AccountSession:
         random_sleep(min_delay, max_delay)
         self.page.wait_for_load_state("domcontentloaded")
 
-    def reauthenticate(self):
-        """Force a fresh login: close browser, clear saved cookies, re-launch."""
+    def _reauthenticate_sync(self):
         from linkedin.browser.login import start_browser_session
-
         logger.warning("Re-authenticating %s — clearing saved session", self)
         self.close()
         self.linkedin_profile.cookie_data = None
         self.linkedin_profile.save(update_fields=["cookie_data"])
         start_browser_session(session=self)
 
-    def _maybe_refresh_cookies(self):
-        """Re-login if the li_at auth cookie in the saved DB state is expired."""
-        from linkedin.browser.login import start_browser_session
+    def reauthenticate(self):
+        """Force a fresh login: close browser, clear saved cookies, re-launch."""
+        try:
+            asyncio.get_running_loop()
+            in_async = True
+        except RuntimeError:
+            in_async = False
 
+        if in_async:
+            future = _browser_executor.submit(self._reauthenticate_sync)
+            future.result()
+        else:
+            self._reauthenticate_sync()
+
+    def _maybe_refresh_cookies_sync(self):
+        from linkedin.browser.login import start_browser_session
         self.linkedin_profile.refresh_from_db(fields=["cookie_data"])
         cookie_data = self.linkedin_profile.cookie_data
         if not cookie_data:
@@ -93,6 +121,20 @@ class AccountSession:
                     self.close()
                     start_browser_session(session=self)
                 return
+
+    def _maybe_refresh_cookies(self):
+        """Re-login if the li_at auth cookie in the saved DB state is expired."""
+        try:
+            asyncio.get_running_loop()
+            in_async = True
+        except RuntimeError:
+            in_async = False
+
+        if in_async:
+            future = _browser_executor.submit(self._maybe_refresh_cookies_sync)
+            future.result()
+        else:
+            self._maybe_refresh_cookies_sync()
 
     def close(self):
         if self.context:

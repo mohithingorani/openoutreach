@@ -30,29 +30,39 @@ SELECTORS = {
         'li:text-is("Connect"), '
         'span[role="button"]:text-is("Connect")'
     ),
-    "send_now": 'button:has-text("Send now"), button[aria-label*="Send without"], button[aria-label*="Send invitation"]',
+    "send_now": 'button:has-text("Send now"), button[aria-label*="Send without], button[aria-label*="Send invitation"]',
+    "add_note": 'button[aria-label*="Add a note"], button:text-is("Add a note")',
+    "note_textarea": 'textarea[name="message"], textarea[placeholder*="Write a note"], div[contenteditable="true"]',
+    "send_with_note": 'button:has-text("Send"), button[aria-label*="Send invitation"]',
 }
 
 
 def send_connection_request(
         session: "AccountSession",
         profile: Dict[str, Any],
+        note: str | None = None,
 ) -> ProfileState:
     """
-    Sends a LinkedIn connection request WITHOUT a note (fastest & safest).
+    Sends a LinkedIn connection request, optionally with a note.
 
     Assumes the profile page is already loaded (caller navigates via
     ``get_connection_status`` or ``visit_profile`` beforehand).
     """
     public_identifier = profile.get('public_identifier')
 
-    # Send invitation WITHOUT note (current active flow)
+    # Click connect button
     if not _connect_direct(session) and not _connect_via_more(session):
         logger.debug("Connect button not found for %s — staying at current stage", public_identifier)
         dump_page_html(session, profile)
         return ProfileState.QUALIFIED
 
-    _click_without_note(session)
+    session.wait()
+
+    # If note provided, add it
+    if note:
+        _add_note(session, note)
+
+    _click_send(session)
     _check_weekly_invitation_limit(session)
 
     logger.debug("Connection request submitted for %s", public_identifier)
@@ -107,15 +117,37 @@ def _connect_via_more(session):
     return True
 
 
-def _click_without_note(session):
-    """Click flow: sends connection request instantly without note."""
+def _add_note(session, note: str):
+    """Add a note to the connection request."""
     session.wait()
 
-    # Click "Send now" / "Send without a note"
-    send_btn = session.page.locator(SELECTORS["send_now"])
+    # Try to click "Add a note" button if present
+    add_note_btn = session.page.locator(SELECTORS["add_note"])
+    if add_note_btn.count() > 0:
+        add_note_btn.first.click()
+        session.wait()
+
+    # Find and fill the note textarea
+    note_field = session.page.locator(SELECTORS["note_textarea"])
+    if note_field.count() > 0:
+        note_field.first.fill(note)
+        logger.debug("Added note to connection request")
+    else:
+        logger.warning("Note field not found, sending without note")
+
+
+def _click_send(session):
+    """Click the send button to submit the connection request."""
+    session.wait()
+
+    # Click send button
+    send_btn = session.page.locator(SELECTORS["send_with_note"])
+    if send_btn.count() == 0:
+        # Fallback to original selector
+        send_btn = session.page.locator(SELECTORS["send_now"])
     send_btn.first.click(force=True)
     session.wait()
-    logger.debug("Connection request submitted (no note)")
+    logger.debug("Connection request submitted")
 
 
 if __name__ == "__main__":

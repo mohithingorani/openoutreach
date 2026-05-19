@@ -24,9 +24,11 @@ class SiteConfig(models.Model):
         OPENAI = "openai", "OpenAI"
         ANTHROPIC = "anthropic", "Anthropic"
         GOOGLE = "google", "Google"
+        GEMINI = "gemini", "Gemini"
         GROQ = "groq", "Groq"
         MISTRAL = "mistral", "Mistral"
         COHERE = "cohere", "Cohere"
+        OLLAMA = "ollama", "Ollama"
         OPENAI_COMPATIBLE = "openai_compatible", "OpenAI-compatible"
 
     llm_provider = models.CharField(
@@ -66,6 +68,7 @@ class Campaign(models.Model):
     action_fraction = models.FloatField(default=0.2)
     seed_public_ids = models.JSONField(default=list, blank=True)
     model_blob = models.BinaryField(null=True, blank=True)
+    target_location = models.CharField(max_length=200, blank=True, help_text="Location to filter leads (e.g., 'Gurgaon, India')")
 
     def __str__(self):
         return self.name

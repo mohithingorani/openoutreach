@@ -110,6 +110,12 @@ def _build_google(cfg):
     return GoogleModel(cfg.ai_model, provider=GoogleProvider(api_key=cfg.llm_api_key))
 
 
+def _build_gemini(cfg):
+    from pydantic_ai.models.gemini import GeminiModel
+    from pydantic_ai.providers.gemini import GeminiProvider
+    return GeminiModel(cfg.ai_model, provider=GeminiProvider(api_key=cfg.llm_api_key))
+
+
 def _build_groq(cfg):
     from groq import AsyncGroq
     from pydantic_ai.models.groq import GroqModel
@@ -140,13 +146,25 @@ def _build_openai_compatible(cfg):
     ))
 
 
+def _build_ollama(cfg):
+    from pydantic_ai.models.openai import OpenAIModel
+    from pydantic_ai.providers.openai import OpenAIProvider
+    base_url = cfg.llm_api_base or "http://localhost:11434/v1"
+    api_key = cfg.llm_api_key or "ollama"
+    return OpenAIModel(cfg.ai_model, provider=OpenAIProvider(
+        base_url=base_url, api_key=api_key,
+    ))
+
+
 _PROVIDER_BUILDERS: dict[str, Callable] = {
     "openai": _build_openai,
     "anthropic": _build_anthropic,
     "google": _build_google,
+    "gemini": _build_gemini,
     "groq": _build_groq,
     "mistral": _build_mistral,
     "cohere": _build_cohere,
+    "ollama": _build_ollama,
     "openai_compatible": _build_openai_compatible,
 }
 

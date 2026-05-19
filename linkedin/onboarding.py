@@ -41,6 +41,7 @@ class OnboardConfig:
     campaign_objective: str = ""
     booking_link: str = ""
     seed_urls: str = ""
+    target_location: str = ""
     llm_provider: str = "openai"
     llm_api_key: str = ""
     ai_model: str = ""
@@ -58,7 +59,7 @@ class OnboardConfig:
 
 _CAMPAIGN_KEYS = {
     "campaign_name", "product_description", "campaign_objective",
-    "booking_link", "seed_urls",
+    "booking_link", "seed_urls", "target_location",
 }
 _ACCOUNT_KEYS = {
     "linkedin_email", "linkedin_password", "newsletter",
@@ -84,11 +85,12 @@ def missing_keys() -> set[str]:
     cfg = SiteConfig.load()
     if not cfg.llm_provider:
         keys.add("llm_provider")
-    if not cfg.llm_api_key:
-        keys.add("llm_api_key")
     if not cfg.ai_model:
         keys.add("ai_model")
-    # llm_api_base is only required for the openai_compatible provider.
+    # llm_api_key is required for all providers except Ollama (defaults to "ollama").
+    if cfg.llm_provider != SiteConfig.LLMProvider.OLLAMA and not cfg.llm_api_key:
+        keys.add("llm_api_key")
+    # llm_api_base is required only for openai_compatible (others have defaults).
     if cfg.llm_provider == SiteConfig.LLMProvider.OPENAI_COMPATIBLE and not cfg.llm_api_base:
         keys.add("llm_api_base")
 
@@ -130,7 +132,7 @@ def _read_default_file(path) -> str:
     return path.read_text(encoding="utf-8").strip() if path.exists() else ""
 
 
-def _create_campaign(name: str, product_docs: str, objective: str, booking_link: str = ""):
+def _create_campaign(name: str, product_docs: str, objective: str, booking_link: str = "", target_location: str = ""):
     """Create a Campaign record and return it."""
     from linkedin.models import Campaign
 
@@ -139,6 +141,7 @@ def _create_campaign(name: str, product_docs: str, objective: str, booking_link:
         product_docs=product_docs,
         campaign_objective=objective,
         booking_link=booking_link,
+        target_location=target_location,
     )
     logger.info("Campaign '%s' created!", name)
     return campaign
@@ -213,6 +216,7 @@ def apply(config: OnboardConfig) -> None:
             product_docs=config.product_description or _read_default_file(DEFAULT_PRODUCT_DOCS),
             objective=config.campaign_objective or _read_default_file(DEFAULT_CAMPAIGN_OBJECTIVE),
             booking_link=config.booking_link,
+            target_location=config.target_location,
         )
         _create_seed_leads(campaign, config.seed_urls)
 

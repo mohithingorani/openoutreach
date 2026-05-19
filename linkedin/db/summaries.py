@@ -71,6 +71,42 @@ class _ReconcileResponse(BaseModel):
 
 # ── LLM boundary ──
 
+def _strip_function_wrapper(text: str) -> str:
+    """Strip <function=final_result>{...}</function> wrapper from LLM output."""
+    import re
+    match = re.search(r"<function=final_result>(.+?)</function>", text, re.DOTALL)
+    if match:
+        return match.group(1)
+    return text
+
+
+def _extract_json_from_text(text: str) -> dict | None:
+    """Attempt to extract JSON from raw LLM text output."""
+    import re
+    text = text.strip()
+
+    text = _strip_function_wrapper(text)
+
+    code_block_match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
+    if code_block_match:
+        try:
+            return json.loads(code_block_match.group(1))
+        except json.JSONDecodeError:
+            pass
+
+    brace_match = re.search(r"\{.*\}", text, re.DOTALL)
+    if brace_match:
+        try:
+            return json.loads(brace_match.group(0))
+        except json.JSONDecodeError:
+            pass
+
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return None
+
+
 def extract_facts(text: str, *, context: str = "") -> list[str]:
     """Extract a flat list of atomic facts from `text`.
 
@@ -94,7 +130,21 @@ def extract_facts(text: str, *, context: str = "") -> list[str]:
         output_type=FactList,
         model_settings={"temperature": 0.0, "timeout": 60},
     )
-    result: FactList = run_agent_sync(agent.run(text)).output
+    try:
+        result: FactList = run_agent_sync(agent.run(text)).output
+    except Exception as e:
+        logger.warning("Fact extraction failed, retrying with text output: %s", e)
+        agent = Agent(
+            get_llm_model(),
+            system_prompt=system,
+            model_settings={"temperature": 0.0, "timeout": 60},
+        )
+        raw_text = run_agent_sync(agent.run(text)).output
+        parsed = _extract_json_from_text(raw_text)
+        if parsed:
+            return parsed.get("facts", [])
+        logger.error("Failed to parse LLM output as JSON")
+        return []
     return list(result.facts)
 
 

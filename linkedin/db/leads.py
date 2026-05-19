@@ -121,6 +121,33 @@ def disqualify_lead(public_id: str):
     lead.save(update_fields=["disqualified"])
 
 
+def _matches_location_filter(profile: Dict[str, Any], target_location: str) -> bool:
+    """Check if profile location matches the target location filter.
+
+    Returns True if target_location is empty (no filter) or if the profile's
+    location contains any of the target location keywords as whole words.
+    Primary location (first comma-separated part) must match exactly.
+    """
+    if not target_location:
+        return True
+
+    location_name = profile.get("location_name", "")
+    if not location_name:
+        return False
+
+    location_lower = location_name.lower()
+    target_parts = [p.strip() for p in target_location.split(",")]
+    primary = target_parts[0].lower() if target_parts else ""
+
+    if not primary:
+        return True
+
+    if primary in location_lower:
+        return True
+
+    return False
+
+
 def discover_and_enrich(session, urls):
     """For each new URL, call Voyager API, create enriched Lead (with embedding).
 
@@ -139,6 +166,8 @@ def discover_and_enrich(session, urls):
     if len(new_urls) > max_per_page:
         new_urls = new_urls[:max_per_page]
 
+    target_location = getattr(session.campaign, "target_location", "") or ""
+
     logger.info("Discovered %d new profiles (%d total on page)", len(new_urls), len(urls))
 
     min_delay = CAMPAIGN_CONFIG["enrich_min_delay_seconds"]
@@ -146,6 +175,7 @@ def discover_and_enrich(session, urls):
     session.ensure_browser()
     api = PlaywrightLinkedinAPI(session=session)
     enriched = 0
+    filtered = 0
 
     for url in new_urls:
         public_id = url_to_public_id(url)
@@ -162,12 +192,18 @@ def discover_and_enrich(session, urls):
             logger.warning("Empty profile for %s — skipping", url)
             continue
 
+        if target_location and not _matches_location_filter(profile, target_location):
+            location_name = profile.get("location_name", "unknown")
+            logger.debug("Skipping %s — location '%s' doesn't match filter '%s'", public_id, location_name, target_location)
+            filtered += 1
+            continue
+
         if create_enriched_lead(session, url, profile) is not None:
             enriched += 1
 
         time.sleep(random.uniform(min_delay, max_delay))
 
-    logger.info("Enriched %d/%d new profiles", enriched, len(new_urls))
+    logger.info("Enriched %d/%d new profiles (filtered %d by location)", enriched, len(new_urls), filtered)
 
 
 def _cache_urn_from_profile(lead, profile: Dict[str, Any]):

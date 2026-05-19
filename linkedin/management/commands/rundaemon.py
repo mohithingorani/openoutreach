@@ -1,4 +1,5 @@
 import logging
+import signal
 import sys
 
 from django.core.management import call_command
@@ -6,15 +7,33 @@ from django.core.management.base import BaseCommand
 
 logger = logging.getLogger(__name__)
 
+_session = None
+
+
+def _shutdown_handler(signum, frame):
+    logger.info("Received shutdown signal, closing browser gracefully...")
+    if _session:
+        try:
+            _session.close()
+        except Exception as e:
+            logger.debug("Error during shutdown: %s", e)
+    sys.exit(0)
+
 
 class Command(BaseCommand):
     help = "Run the OpenOutreach daemon (onboard, validate, start task queue)."
 
     def handle(self, *args, **options):
+        global _session
+
+        signal.signal(signal.SIGTERM, _shutdown_handler)
+        signal.signal(signal.SIGINT, _shutdown_handler)
+
         self._configure_logging(verbose=options["verbosity"] >= 2)
         self._ensure_db()
         self._ensure_onboarded()
         session = self._create_session()
+        _session = session
         self._ensure_newsletter(session)
 
         from linkedin.daemon import run_daemon
