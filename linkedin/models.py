@@ -69,6 +69,7 @@ class Campaign(models.Model):
     seed_public_ids = models.JSONField(default=list, blank=True)
     model_blob = models.BinaryField(null=True, blank=True)
     target_location = models.CharField(max_length=200, blank=True, help_text="Location to filter leads (e.g., 'Gurgaon, India')")
+    follow_up_enabled = models.BooleanField(default=True, help_text="Enable automatic follow-up messages after connection acceptance")
 
     def __str__(self):
         return self.name

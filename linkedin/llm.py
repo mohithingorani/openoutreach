@@ -37,6 +37,9 @@ _T = TypeVar("_T")
 # exponential backoff and honors `Retry-After`, so 8 attempts ride through
 # typical 429/529 capacity blips (~1–2 minutes) instead of failing in ~1.5s.
 _MAX_RETRIES = 8
+_MAX_CONCURRENT_REQUESTS = 3
+_llm_semaphore = None
+_llm_semaphore_lock = threading.Lock()
 
 
 # ── Async runner ─────────────────────────────────────────────────────
@@ -81,9 +84,24 @@ def _get_runner() -> _AgentRunner:
     return _runner
 
 
+def _get_semaphore() -> asyncio.Semaphore:
+    """Get or create the LLM rate limiting semaphore on the runner loop."""
+    runner = _get_runner()
+    if not hasattr(runner, '_semaphore'):
+        runner._semaphore = asyncio.Semaphore(_MAX_CONCURRENT_REQUESTS)
+    return runner._semaphore
+
+
 def run_agent_sync(coro: Awaitable[_T]) -> _T:
-    """Drive *coro* on the dedicated LLM runner thread + loop."""
-    return _get_runner().run(coro)
+    """Drive *coro* on the dedicated LLM runner thread + loop with rate limiting."""
+    runner = _get_runner()
+    sem = _get_semaphore()
+
+    async def limited_coro():
+        async with sem:
+            return await coro
+
+    return runner.run(limited_coro())
 
 
 # ── Per-provider builders ────────────────────────────────────────────

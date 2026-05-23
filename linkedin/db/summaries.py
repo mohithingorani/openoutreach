@@ -77,34 +77,51 @@ def _strip_function_wrapper(text: str) -> str:
     match = re.search(r"<function=final_result>(.+?)</function>", text, re.DOTALL)
     if match:
         return match.group(1)
+
+    match = re.search(r"<function=(\w+)>(.+?)</function>", text, re.DOTALL)
+    if match:
+        return match.group(2)
     return text
 
 
 def _extract_json_from_text(text: str) -> dict | None:
-    """Attempt to extract JSON from raw LLM text output."""
+    """Attempt to extract JSON from raw LLM text output with multiple fallback strategies."""
     import re
     text = text.strip()
 
     text = _strip_function_wrapper(text)
 
+    try:
+        return json.loads(text, strict=False)
+    except json.JSONDecodeError:
+        pass
+
     code_block_match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
     if code_block_match:
         try:
-            return json.loads(code_block_match.group(1))
+            return json.loads(code_block_match.group(1), strict=False)
         except json.JSONDecodeError:
             pass
 
-    brace_match = re.search(r"\{.*\}", text, re.DOTALL)
-    if brace_match:
+    json_match = re.search(r"\{[\s\S]*\}", text)
+    if json_match:
         try:
-            return json.loads(brace_match.group(0))
+            return json.loads(json_match.group(0), strict=False)
         except json.JSONDecodeError:
             pass
 
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        return None
+    facts_match = re.search(r'"facts"\s*:\s*\[(.*?)\]', text, re.DOTALL)
+    if facts_match:
+        facts_str = facts_match.group(1)
+        facts = []
+        fact_matches = re.findall(r'"([^"]+)"', facts_str)
+        for fact in fact_matches:
+            if fact and len(fact) > 3:
+                facts.append(fact)
+        if facts:
+            return {"facts": facts}
+
+    return None
 
 
 def extract_facts(text: str, *, context: str = "") -> list[str]:

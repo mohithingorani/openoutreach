@@ -12,6 +12,7 @@ import logging
 
 from termcolor import colored
 
+from linkedin.conf import CAMPAIGN_CONFIG
 from linkedin.db.deals import get_profile_dict_for_public_id, set_profile_state
 from linkedin.enums import ProfileState
 from linkedin.exceptions import SkipProfile
@@ -20,10 +21,11 @@ logger = logging.getLogger(__name__)
 
 
 def _bump_backoff(session, public_id: str, current_hours: float) -> float:
-    """Double the check_pending backoff on the Deal; return the new value."""
+    """Double the check_pending backoff on the Deal, capped at max from config."""
     from crm.models import Deal
 
-    new_backoff = current_hours * 2
+    max_backoff = CAMPAIGN_CONFIG.get("check_pending_max_backoff_hours", 48)
+    new_backoff = min(current_hours * 2, max_backoff)
     deal = Deal.objects.filter(
         lead__public_identifier=public_id,
         campaign=session.campaign,

@@ -155,7 +155,10 @@ def on_deal_state_entered(deal) -> None:
         backoff = deal.backoff_hours or CAMPAIGN_CONFIG["check_pending_recheck_after_hours"]
         enqueue_check_pending(campaign_id, public_id, backoff_hours=backoff)
     elif state == ProfileState.CONNECTED:
-        enqueue_follow_up(campaign_id, public_id)
+        if deal.campaign.follow_up_enabled:
+            enqueue_follow_up(campaign_id, public_id)
+        else:
+            logger.info("Follow-ups disabled for campaign %s, skipping follow-up for %s", deal.campaign.name, public_id)
     # Other states (QUALIFIED, READY_TO_CONNECT, COMPLETED, FAILED) have
     # no implied deal-level task — handled by the connect loop or terminal.
 
