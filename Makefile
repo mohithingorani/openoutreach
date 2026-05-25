@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help logs test docker-test stop build up up-view install setup run admin view
+.PHONY: help logs test docker-test stop build up up-d up-view install setup run admin view
 
 help:
 	@perl -nle'print $& if m{^[a-zA-Z_-]+:.*?## .*$$}' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-25s\033[0m %s\n", $$1, $$2}'
@@ -41,6 +41,9 @@ build: ## build all services defined in Docker Compose
 
 up: ## run the daemon interactively (handles onboarding wizard)
 	docker compose -f local.yml run --service-ports --rm app
+
+up-d: ## run the daemon in detached mode
+	docker compose -f local.yml up -d
 
 up-view: ## run the defined service in Docker Compose and open vinagre
 	docker compose -f local.yml up --build -d
