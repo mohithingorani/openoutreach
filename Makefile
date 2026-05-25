@@ -39,9 +39,8 @@ stop: ## stop all services defined in Docker Compose
 build: ## build all services defined in Docker Compose
 	docker compose -f local.yml build
 
-up: ## run the defined service in Docker Compose
-	docker compose -f local.yml up --build -d
-	docker compose -f local.yml logs -f
+up: ## run the daemon interactively (handles onboarding wizard)
+	docker compose -f local.yml run --service-ports --rm app
 
 up-view: ## run the defined service in Docker Compose and open vinagre
 	docker compose -f local.yml up --build -d
