@@ -11,6 +11,7 @@ from linkedin.db.deals import (
     get_ready_to_connect_profiles,
     set_profile_state,
 )
+from linkedin.db.leads import _matches_location_filter
 from linkedin.ml.qualifier import BayesianQualifier
 from linkedin.enums import ProfileState
 
@@ -26,6 +27,9 @@ def promote_to_ready(session, qualifier: BayesianQualifier, threshold: float) ->
     from crm.models import Lead
 
     profiles = get_qualified_profiles(session)
+    target_location = getattr(session.campaign, "target_location", "") or ""
+    if target_location:
+        profiles = [p for p in profiles if _matches_location_filter(p, target_location)]
     if not profiles:
         return 0
 
@@ -60,6 +64,9 @@ def promote_to_ready(session, qualifier: BayesianQualifier, threshold: float) ->
 def find_ready_candidate(session, qualifier: BayesianQualifier) -> dict | None:
     """Return the top-ranked READY_TO_CONNECT profile, or None."""
     profiles = get_ready_to_connect_profiles(session)
+    target_location = getattr(session.campaign, "target_location", "") or ""
+    if target_location:
+        profiles = [p for p in profiles if _matches_location_filter(p, target_location)]
     if not profiles:
         return None
 

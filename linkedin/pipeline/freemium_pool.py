@@ -4,9 +4,24 @@ from __future__ import annotations
 
 import logging
 
+from linkedin.db.leads import _location_matches_filter
 from linkedin.enums import ProfileState
 
 logger = logging.getLogger(__name__)
+
+
+def _filter_pks_by_location(lead_pks: set[int], target_location: str) -> set[int]:
+    """Filter lead PKs to only those whose persisted location matches *target_location*."""
+    if not target_location or not lead_pks:
+        return lead_pks
+    from crm.models import Lead
+
+    matching = set()
+    leads = Lead.objects.filter(pk__in=lead_pks).only("pk", "location_name")
+    for lead in leads:
+        if _location_matches_filter(lead.location_name or "", target_location):
+            matching.add(lead.pk)
+    return matching
 
 
 def find_freemium_candidate(session, qualifier) -> dict | None:
@@ -19,6 +34,7 @@ def find_freemium_candidate(session, qualifier) -> dict | None:
     from crm.models import Deal, Lead
 
     campaign = session.campaign
+    target_location = getattr(campaign, "target_location", "") or ""
 
     # All embedded lead IDs
     embedded_pks = set(Lead.objects.filter(embedding__isnull=False).values_list("pk", flat=True))
@@ -37,6 +53,10 @@ def find_freemium_candidate(session, qualifier) -> dict | None:
 
     # Undiscovered: embedded leads with no Deal at all in this campaign
     undiscovered_pks = embedded_pks - all_dealt_pks
+
+    # Filter by location
+    seed_pks = _filter_pks_by_location(seed_pks, target_location)
+    undiscovered_pks = _filter_pks_by_location(undiscovered_pks, target_location)
 
     # Try seeds first, then undiscovered
     for candidate_pks in (seed_pks, undiscovered_pks):

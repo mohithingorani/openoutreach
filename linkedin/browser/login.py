@@ -21,10 +21,11 @@ LINKEDIN_FEED_URL = "https://www.linkedin.com/feed/"
 EMAIL_LOCATORS = [
     lambda p: p.get_by_role("textbox", name="Email or phone"),
     lambda p: p.get_by_label("Email or phone"),
-    lambda p: p.locator('input[autocomplete="webauthn"]'),
-    lambda p: p.locator('input[name="session_key"]'),
     lambda p: p.locator('input#username'),
+    lambda p: p.locator('input[name="session_key"]'),
+    lambda p: p.locator('input[autocomplete="username"]'),
     lambda p: p.locator('form input[type="text"]'),
+    lambda p: p.locator('form input[type="email"]'),
 ]
 
 PASSWORD_LOCATORS = [

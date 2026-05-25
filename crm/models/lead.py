@@ -18,6 +18,7 @@ class Lead(models.Model):
     urn = models.CharField(max_length=200, null=True, blank=True, unique=True, db_index=True)
     embedding = models.BinaryField(null=True, blank=True)
     disqualified = models.BooleanField(default=False)
+    location_name = models.CharField(max_length=200, blank=True, default="", null=True)
     creation_date = models.DateTimeField(default=timezone.now)
     update_date = models.DateTimeField(auto_now=True)
 
@@ -59,6 +60,11 @@ class Lead(models.Model):
             else:
                 self.urn = urn
                 self.save(update_fields=["urn"])
+
+        location_name = (profile.get("location_name") or "").strip()
+        if location_name and self.location_name != location_name:
+            self.location_name = location_name
+            self.save(update_fields=["location_name"])
 
         return profile
 

@@ -47,6 +47,7 @@ def create_enriched_lead(session, url: str, profile: Dict[str, Any]) -> Optional
             return None
         lead = Lead.objects.create(linkedin_url=clean_url, public_identifier=public_id)
         _cache_urn_from_profile(lead, profile)
+        _cache_location_from_profile(lead, profile)
 
     lead.embed_from_profile(profile)
 
@@ -124,28 +125,9 @@ def disqualify_lead(public_id: str):
 def _matches_location_filter(profile: Dict[str, Any], target_location: str) -> bool:
     """Check if profile location matches the target location filter.
 
-    Returns True if target_location is empty (no filter) or if the profile's
-    location contains any of the target location keywords as whole words.
-    Primary location (first comma-separated part) must match exactly.
+    Convenience wrapper around ``_location_matches_filter``.
     """
-    if not target_location:
-        return True
-
-    location_name = profile.get("location_name", "")
-    if not location_name:
-        return False
-
-    location_lower = location_name.lower()
-    target_parts = [p.strip() for p in target_location.split(",")]
-    primary = target_parts[0].lower() if target_parts else ""
-
-    if not primary:
-        return True
-
-    if primary in location_lower:
-        return True
-
-    return False
+    return _location_matches_filter(profile.get("location_name", ""), target_location)
 
 
 def discover_and_enrich(session, urls):
@@ -207,12 +189,35 @@ def discover_and_enrich(session, urls):
 
 
 def _cache_urn_from_profile(lead, profile: Dict[str, Any]):
-    """Promote ``profile['urn']`` onto the Lead row if not already cached.
-
-    The only durable field we extract from a fresh scrape — everything
-    else lives in memory for the lifetime of the caller's dict.
-    """
+    """Promote ``profile['urn']`` onto the Lead row if not already cached."""
     urn = profile.get("urn") or None
     if urn and lead.urn != urn:
         lead.urn = urn
         lead.save(update_fields=["urn"])
+
+
+def _cache_location_from_profile(lead, profile: Dict[str, Any]):
+    """Persist ``location_name`` from profile onto the Lead row."""
+    location_name = (profile.get("location_name") or "").strip()
+    if location_name and lead.location_name != location_name:
+        lead.location_name = location_name
+        lead.save(update_fields=["location_name"])
+
+
+def _location_matches_filter(location_name: str, target_location: str) -> bool:
+    """Check if a location_name matches the target_location filter.
+
+    Returns True if target_location is empty (no filter) or if the
+    location_name contains the primary keyword (first comma-separated
+    part of target_location) as a substring.
+    """
+    if not target_location:
+        return True
+    if not location_name:
+        return False
+    location_lower = location_name.lower()
+    target_parts = [p.strip() for p in target_location.split(",")]
+    primary = target_parts[0].lower() if target_parts else ""
+    if not primary:
+        return True
+    return primary in location_lower

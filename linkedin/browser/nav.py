@@ -76,7 +76,8 @@ def resolve_locator(page, candidates, timeout_per_ms: int = 5000):
             return locator
         except PlaywrightTimeoutError:
             continue
-    raise RuntimeError(f"No locator matched on {page.url}")
+    snippet = page.content()[:2000]
+    raise RuntimeError(f"No locator matched on {page.url}\nPage snippet: {snippet}")
 
 
 TOP_CARD_SELECTORS = [
