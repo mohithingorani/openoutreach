@@ -15,6 +15,8 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 BASE_DIR = ROOT_DIR
 
 SECRET_KEY = "openoutreach-local-dev-key-change-in-production"
+CSRF_TRUSTED_ORIGINS = ["https://openoutreach.mohit.systems"]
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 DEBUG = True
 
