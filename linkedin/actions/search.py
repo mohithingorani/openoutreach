@@ -60,10 +60,6 @@ def visit_profile(session: "AccountSession", profile: Dict[str, Any]):
     url = profile.get("url")
     _go_to_profile(session, url, public_identifier)
 
-    # Discover and enrich new profiles visible on the page
-    urls = extract_in_urls(session.page)
-    discover_and_enrich(session, urls)
-
 
 def _initiate_search(session: "AccountSession", keyword: str):
     """Navigate directly to LinkedIn People search results for *keyword*."""
