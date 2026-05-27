@@ -184,27 +184,26 @@ def _build_qualifiers(campaigns, cfg, kit_model=None):
     qualifiers: dict[int, BayesianQualifier | KitQualifier] = {}
     n_regular = 0
     for campaign in campaigns:
-        if campaign.is_freemium:
-            if kit_model is None:
-                continue
+        if campaign.is_freemium and kit_model is not None:
             qualifiers[campaign.pk] = KitQualifier(kit_model)
-        else:
-            q = BayesianQualifier(
-                seed=42,
-                n_mc_samples=cfg["qualification_n_mc_samples"],
-                campaign=campaign,
+            continue
+
+        q = BayesianQualifier(
+            seed=42,
+            n_mc_samples=cfg["qualification_n_mc_samples"],
+            campaign=campaign,
+        )
+        X, y = Lead.get_labeled_arrays(campaign)
+        if len(X) > 0:
+            q.warm_start(X, y)
+            logger.info(
+                colored("GP qualifier warm-started", "cyan")
+                + " on %d labelled samples (%d positive, %d negative)"
+                + " for campaign %s",
+                len(y), int((y == 1).sum()), int((y == 0).sum()), campaign,
             )
-            X, y = Lead.get_labeled_arrays(campaign)
-            if len(X) > 0:
-                q.warm_start(X, y)
-                logger.info(
-                    colored("GP qualifier warm-started", "cyan")
-                    + " on %d labelled samples (%d positive, %d negative)"
-                    + " for campaign %s",
-                    len(y), int((y == 1).sum()), int((y == 0).sum()), campaign,
-                )
-            qualifiers[campaign.pk] = q
-            n_regular += 1
+        qualifiers[campaign.pk] = q
+        n_regular += 1
 
     return qualifiers
 
