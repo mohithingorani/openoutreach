@@ -48,19 +48,27 @@ class PlaywrightLinkedinAPI:
         self.context = session.context
         self.timeout_ms = timeout_ms
 
-        # Extract cookies from the browser context to get JSESSIONID for csrf-token
-        cookies = self.context.cookies()
-        cookies_dict = {c['name']: c['value'] for c in cookies}
-        jsessionid = cookies_dict.get('JSESSIONID', '').strip('"')
+    @property
+    def headers(self) -> dict:
+        """API-level headers, computed lazily on first property access.
 
-        # Only API-level headers; fetch() inside the page inherits
-        # browser-injected headers (x-li-track, sec-ch-*, user-agent, …).
-        self.headers = {
-            'accept': 'application/vnd.linkedin.normalized+json+2.1',
-            'csrf-token': jsessionid,
-            'x-li-lang': 'en_US',
-            'x-restli-protocol-version': '2.0.0',
-        }
+        ``csrf-token`` is extracted from the browser context cookies so it
+        stays in sync with the current session without a Playwright call
+        during ``__init__`` — avoids thread-affinity crashes with greenlets.
+        """
+        try:
+            headers = self._headers
+        except AttributeError:
+            cookies = self.context.cookies()
+            cookies_dict = {c['name']: c['value'] for c in cookies}
+            jsessionid = cookies_dict.get('JSESSIONID', '').strip('"')
+            headers = self._headers = {
+                'accept': 'application/vnd.linkedin.normalized+json+2.1',
+                'csrf-token': jsessionid,
+                'x-li-lang': 'en_US',
+                'x-restli-protocol-version': '2.0.0',
+            }
+        return headers
 
     # ── Transport ────────────────────────────────────────────────────
 

@@ -1,18 +1,14 @@
 # linkedin/browser/session.py
 from __future__ import annotations
 
-import asyncio
 import logging
 import random
 import time
-from concurrent.futures import ThreadPoolExecutor
 from functools import cached_property
 
 from linkedin.conf import MIN_DELAY, MAX_DELAY
 
 logger = logging.getLogger(__name__)
-
-_browser_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="browser")
 
 # The main LinkedIn auth cookie
 _AUTH_COOKIE_NAME = "li_at"
@@ -56,17 +52,7 @@ class AccountSession:
 
     def ensure_browser(self):
         """Launch or recover browser + login if needed. Call before using .page"""
-        try:
-            asyncio.get_running_loop()
-            in_async = True
-        except RuntimeError:
-            in_async = False
-
-        if in_async:
-            future = _browser_executor.submit(self._ensure_browser_sync)
-            return future.result()
-        else:
-            self._ensure_browser_sync()
+        self._ensure_browser_sync()
 
     @cached_property
     def self_profile(self) -> dict:
@@ -95,17 +81,7 @@ class AccountSession:
 
     def reauthenticate(self):
         """Force a fresh login: close browser, clear saved cookies, re-launch."""
-        try:
-            asyncio.get_running_loop()
-            in_async = True
-        except RuntimeError:
-            in_async = False
-
-        if in_async:
-            future = _browser_executor.submit(self._reauthenticate_sync)
-            future.result()
-        else:
-            self._reauthenticate_sync()
+        self._reauthenticate_sync()
 
     def _maybe_refresh_cookies_sync(self):
         from linkedin.browser.login import start_browser_session
@@ -124,17 +100,7 @@ class AccountSession:
 
     def _maybe_refresh_cookies(self):
         """Re-login if the li_at auth cookie in the saved DB state is expired."""
-        try:
-            asyncio.get_running_loop()
-            in_async = True
-        except RuntimeError:
-            in_async = False
-
-        if in_async:
-            future = _browser_executor.submit(self._maybe_refresh_cookies_sync)
-            future.result()
-        else:
-            self._maybe_refresh_cookies_sync()
+        self._maybe_refresh_cookies_sync()
 
     def close(self):
         if self.context:
